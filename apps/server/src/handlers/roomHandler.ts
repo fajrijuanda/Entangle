@@ -6,6 +6,11 @@ import type {
   SocketData,
   CanvasElement,
 } from "../types";
+import {
+  getRoomElements,
+  setRoomElements,
+  deleteRoom,
+} from "../services/redisService";
 
 type TypedServer = Server<
   ClientToServerEvents,
@@ -20,17 +25,23 @@ type TypedSocket = Socket<
   SocketData
 >;
 
-// In-memory storage for room canvas elements
-// In Phase 4, this will be moved to Redis
-const roomElements: Map<string, CanvasElement[]> = new Map();
+// Track room user counts for cleanup
+const roomUserCounts = new Map<string, number>();
 
 export function setupRoomHandler(io: TypedServer, socket: TypedSocket) {
-  socket.on("join-room", (roomId: string, callback) => {
+  socket.on("join-room", async (roomId: string, callback) => {
     // Leave previous rooms (except socket's own room)
     const rooms = Array.from(socket.rooms);
     rooms.forEach((room) => {
       if (room !== socket.id) {
         socket.leave(room);
+        // Decrement user count for old room
+        const count = roomUserCounts.get(room) || 0;
+        if (count > 1) {
+          roomUserCounts.set(room, count - 1);
+        } else {
+          roomUserCounts.delete(room);
+        }
       }
     });
 
@@ -39,28 +50,46 @@ export function setupRoomHandler(io: TypedServer, socket: TypedSocket) {
     socket.data.roomId = roomId;
     socket.data.userId = socket.id;
 
-    console.log(`🏠 User ${socket.id} joined room: ${roomId}`);
+    // Increment user count
+    const currentCount = roomUserCounts.get(roomId) || 0;
+    roomUserCounts.set(roomId, currentCount + 1);
 
-    // Initialize room if it doesn't exist
-    if (!roomElements.has(roomId)) {
-      roomElements.set(roomId, []);
-    }
+    console.log(
+      `🏠 User ${socket.id} joined room: ${roomId} (${roomUserCounts.get(roomId)} users)`,
+    );
 
-    // Send current canvas state to the joining user
-    const elements = roomElements.get(roomId) || [];
+    // Get current canvas state from Redis/memory
+    const elements = await getRoomElements(roomId);
     callback(elements);
 
     // Notify other users in the room
     socket.to(roomId).emit("user-joined", socket.id);
   });
 
-  socket.on("disconnect", () => {
+  socket.on("disconnect", async () => {
     const roomId = socket.data.roomId;
     if (roomId) {
       socket.to(roomId).emit("user-left", socket.id);
+
+      // Decrement user count
+      const count = roomUserCounts.get(roomId) || 0;
+      if (count > 1) {
+        roomUserCounts.set(roomId, count - 1);
+        console.log(
+          `👋 User left room ${roomId} (${count - 1} users remaining)`,
+        );
+      } else {
+        roomUserCounts.delete(roomId);
+        console.log(`🗑️ Room ${roomId} is now empty`);
+
+        // Optional: Delete room data after a delay (e.g., 5 minutes)
+        // For now, we keep data as it has 24h TTL in Redis
+        // Uncomment below to delete immediately:
+        // await deleteRoom(roomId);
+      }
     }
   });
 }
 
-// Export for use in canvas handler
-export { roomElements };
+// Export for use in other modules
+export { roomUserCounts };

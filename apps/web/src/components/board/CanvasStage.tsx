@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Stage, Layer, Rect, Circle, Line } from 'react-konva';
+import type { KonvaEventObject } from 'konva/lib/Node';
 import { useCanvasStore } from '@/store/useCanvasStore';
 import { useDraw } from '@/hooks/useDraw';
 import type { CanvasElement, Point } from '@/types/canvas';
@@ -13,20 +14,20 @@ interface CanvasStageProps {
     onCursorMove?: (position: Point) => void;
 }
 
+// Helper to check if we're on the client
+const subscribe = () => () => { };
+const getSnapshot = () => true;
+const getServerSnapshot = () => false;
+
 export function CanvasStage({ width, height, onNewElement, onCursorMove }: CanvasStageProps) {
-    const [isMounted, setIsMounted] = useState(false);
+    const isMounted = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
     const { elements, strokeColor, strokeWidth } = useCanvasStore();
     const { handleMouseDown, handleMouseMove, handleMouseUp, currentLine, isDrawing } = useDraw({ onNewElement });
 
-    // Ensure we only render on client
-    useEffect(() => {
-        setIsMounted(true);
-    }, []);
-
     // Handle mouse move for both drawing and cursor broadcast
-    const handleStageMouseMove = (e: { target: { getStage: () => { getPointerPosition: () => Point | null } } }) => {
+    const handleStageMouseMove = (e: KonvaEventObject<MouseEvent>) => {
         const stage = e.target.getStage();
-        const pos = stage.getPointerPosition();
+        const pos = stage?.getPointerPosition();
 
         if (pos) {
             // Broadcast cursor position to other users

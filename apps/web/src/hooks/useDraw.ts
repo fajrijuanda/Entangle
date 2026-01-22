@@ -2,15 +2,12 @@
 
 import { useState, useCallback, useRef } from "react";
 import { v4 as uuidv4 } from "uuid";
+import type { KonvaEventObject } from "konva/lib/Node";
 import { useCanvasStore } from "@/store/useCanvasStore";
 import type { CanvasElement, Point } from "@/types/canvas";
 
 interface UseDrawProps {
   onNewElement?: (element: CanvasElement) => void;
-}
-
-interface StageEvent {
-  target: { getStage: () => { getPointerPosition: () => Point | null } };
 }
 
 export function useDraw({ onNewElement }: UseDrawProps = {}) {
@@ -23,9 +20,9 @@ export function useDraw({ onNewElement }: UseDrawProps = {}) {
     useCanvasStore();
 
   const handleMouseDown = useCallback(
-    (e: StageEvent) => {
+    (e: KonvaEventObject<MouseEvent>) => {
       const stage = e.target.getStage();
-      const pos = stage.getPointerPosition();
+      const pos = stage?.getPointerPosition();
 
       if (!pos) return;
 
@@ -42,11 +39,11 @@ export function useDraw({ onNewElement }: UseDrawProps = {}) {
   );
 
   const handleMouseMove = useCallback(
-    (e: StageEvent) => {
+    (e: KonvaEventObject<MouseEvent>) => {
       if (!isDrawing) return;
 
       const stage = e.target.getStage();
-      const pos = stage.getPointerPosition();
+      const pos = stage?.getPointerPosition();
 
       if (!pos) return;
 
@@ -59,11 +56,11 @@ export function useDraw({ onNewElement }: UseDrawProps = {}) {
   );
 
   const handleMouseUp = useCallback(
-    (e: StageEvent) => {
+    (e: KonvaEventObject<MouseEvent>) => {
       if (!isDrawing) return;
 
       const stage = e.target.getStage();
-      const pos = stage.getPointerPosition();
+      const pos = stage?.getPointerPosition();
 
       if (!pos) {
         setIsDrawing(false);

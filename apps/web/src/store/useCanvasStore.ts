@@ -68,7 +68,7 @@ const cursorColors = [
 const getRandomColor = () =>
   cursorColors[Math.floor(Math.random() * cursorColors.length)];
 
-export const useCanvasStore = create<CanvasState>((set, get) => ({
+export const useCanvasStore = create<CanvasState>((set) => ({
   // Initial state
   elements: [],
   currentTool: "rectangle",

@@ -7,7 +7,7 @@ import type {
   CanvasElement,
   Point,
 } from "../types";
-import { roomElements } from "./roomHandler";
+import { getRoomElements, setRoomElements } from "../services/redisService";
 
 type TypedServer = Server<
   ClientToServerEvents,
@@ -24,16 +24,16 @@ type TypedSocket = Socket<
 
 export function setupCanvasHandler(io: TypedServer, socket: TypedSocket) {
   // Handle new drawing element
-  socket.on("client-draw-new", (element: CanvasElement) => {
+  socket.on("client-draw-new", async (element: CanvasElement) => {
     const roomId = socket.data.roomId;
     if (!roomId) return;
 
-    // Add element to room storage
-    const elements = roomElements.get(roomId) || [];
+    // Get current elements and add new one
+    const elements = await getRoomElements(roomId);
     elements.push(element);
-    roomElements.set(roomId, elements);
+    await setRoomElements(roomId, elements);
 
-    // Broadcast to all users in the room (including sender for confirmation)
+    // Broadcast to all users in the room
     io.to(roomId).emit("server-draw-state", elements);
 
     console.log(
@@ -42,17 +42,17 @@ export function setupCanvasHandler(io: TypedServer, socket: TypedSocket) {
   });
 
   // Handle element update (e.g., during drag)
-  socket.on("client-draw-update", (element: CanvasElement) => {
+  socket.on("client-draw-update", async (element: CanvasElement) => {
     const roomId = socket.data.roomId;
     if (!roomId) return;
 
-    // Update element in room storage
-    const elements = roomElements.get(roomId) || [];
+    // Update element in storage
+    const elements = await getRoomElements(roomId);
     const index = elements.findIndex((e) => e.id === element.id);
 
     if (index !== -1) {
       elements[index] = element;
-      roomElements.set(roomId, elements);
+      await setRoomElements(roomId, elements);
 
       // Broadcast updated state
       io.to(roomId).emit("server-draw-state", elements);

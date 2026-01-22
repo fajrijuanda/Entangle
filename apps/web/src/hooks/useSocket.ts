@@ -107,7 +107,6 @@ export function useSocket(roomId: string) {
   }, []);
 
   return {
-    socket: socketRef.current,
     emitNewElement,
     emitUpdateElement,
     emitCursorMove,
