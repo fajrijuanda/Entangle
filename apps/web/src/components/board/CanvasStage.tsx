@@ -1,0 +1,113 @@
+'use client';
+
+import { useEffect, useState, useRef } from 'react';
+import { Stage, Layer, Rect, Circle, Line } from 'react-konva';
+import type Konva from 'konva';
+import { useCanvasStore } from '@/store/useCanvasStore';
+import { useDraw } from '@/hooks/useDraw';
+import type { CanvasElement } from '@/types/canvas';
+
+interface CanvasStageProps {
+    width: number;
+    height: number;
+    onNewElement?: (element: CanvasElement) => void;
+}
+
+export function CanvasStage({ width, height, onNewElement }: CanvasStageProps) {
+    const [isMounted, setIsMounted] = useState(false);
+    const { elements } = useCanvasStore();
+    const { handleMouseDown, handleMouseUp } = useDraw({ onNewElement });
+
+    // Ensure we only render on client
+    useEffect(() => {
+        setIsMounted(true);
+    }, []);
+
+    if (!isMounted) {
+        return (
+            <div
+                style={{
+                    width,
+                    height,
+                    backgroundColor: '#f8fafc',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                }}
+            >
+                <div className="animate-pulse text-gray-400">Loading canvas...</div>
+            </div>
+        );
+    }
+
+    return (
+        <Stage
+            width={width}
+            height={height}
+            onMouseDown={handleMouseDown}
+            onMouseUp={handleMouseUp}
+            style={{ backgroundColor: '#f8fafc' }}
+        >
+            <Layer>
+                {/* Render all elements */}
+                {elements.map((element) => {
+                    if (element.type === 'rectangle') {
+                        return (
+                            <Rect
+                                key={element.id}
+                                x={element.x}
+                                y={element.y}
+                                width={element.width}
+                                height={element.height}
+                                fill={element.fill}
+                                stroke={element.stroke}
+                                strokeWidth={element.strokeWidth}
+                                cornerRadius={4}
+                                shadowColor="rgba(0,0,0,0.1)"
+                                shadowBlur={8}
+                                shadowOffsetX={2}
+                                shadowOffsetY={2}
+                            />
+                        );
+                    }
+
+                    if (element.type === 'circle') {
+                        return (
+                            <Circle
+                                key={element.id}
+                                x={element.x}
+                                y={element.y}
+                                radiusX={element.width ? element.width / 2 : 0}
+                                radiusY={element.height ? element.height / 2 : 0}
+                                fill={element.fill}
+                                stroke={element.stroke}
+                                strokeWidth={element.strokeWidth}
+                                shadowColor="rgba(0,0,0,0.1)"
+                                shadowBlur={8}
+                                shadowOffsetX={2}
+                                shadowOffsetY={2}
+                            />
+                        );
+                    }
+
+                    if (element.type === 'pen' && element.points) {
+                        const flatPoints = element.points.flatMap(p => [p.x, p.y]);
+                        return (
+                            <Line
+                                key={element.id}
+                                points={flatPoints}
+                                stroke={element.stroke}
+                                strokeWidth={element.strokeWidth}
+                                tension={0.5}
+                                lineCap="round"
+                                lineJoin="round"
+                            />
+                        );
+                    }
+
+                    return null;
+                })}
+            </Layer>
+        </Stage>
+    );
+}
