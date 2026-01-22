@@ -12,7 +12,16 @@ const tools: { type: ToolType; icon: string; label: string }[] = [
 ];
 
 export function ToolsPanel() {
-    const { currentTool, setCurrentTool, strokeColor, setStrokeColor, fillColor, setFillColor } = useCanvasStore();
+    const {
+        currentTool,
+        setCurrentTool,
+        strokeColor,
+        setStrokeColor,
+        fillColor,
+        setFillColor,
+        strokeWidth,
+        setStrokeWidth
+    } = useCanvasStore();
 
     return (
         <div className="fixed left-4 top-1/2 -translate-y-1/2 flex flex-col gap-2 p-3 bg-white/80 backdrop-blur-xl rounded-2xl shadow-2xl border border-gray-200/50">
@@ -60,6 +69,34 @@ export function ToolsPanel() {
                         className="w-12 h-8 rounded-lg cursor-pointer border-2 border-white shadow-md"
                     />
                 </div>
+            </div>
+
+            {/* Divider */}
+            <div className="h-px bg-gradient-to-r from-transparent via-gray-300 to-transparent my-2" />
+
+            {/* Stroke Width Slider */}
+            <div className="flex flex-col gap-1">
+                <span className="text-xs text-gray-500 text-center">Size</span>
+                <div className="flex items-center justify-center">
+                    <div
+                        className="rounded-full bg-gray-800"
+                        style={{
+                            width: Math.max(8, strokeWidth * 2),
+                            height: Math.max(8, strokeWidth * 2),
+                            maxWidth: 24,
+                            maxHeight: 24
+                        }}
+                    />
+                </div>
+                <input
+                    type="range"
+                    min="1"
+                    max="20"
+                    value={strokeWidth}
+                    onChange={(e) => setStrokeWidth(Number(e.target.value))}
+                    className="w-12 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-violet-500"
+                />
+                <span className="text-xs text-gray-400 text-center">{strokeWidth}px</span>
             </div>
         </div>
     );

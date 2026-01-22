@@ -4,15 +4,16 @@ import { useEffect, useState } from 'react';
 import { Stage, Layer, Rect, Circle, Line } from 'react-konva';
 import { useCanvasStore } from '@/store/useCanvasStore';
 import { useDraw } from '@/hooks/useDraw';
-import type { CanvasElement } from '@/types/canvas';
+import type { CanvasElement, Point } from '@/types/canvas';
 
 interface CanvasStageProps {
     width: number;
     height: number;
     onNewElement?: (element: CanvasElement) => void;
+    onCursorMove?: (position: Point) => void;
 }
 
-export function CanvasStage({ width, height, onNewElement }: CanvasStageProps) {
+export function CanvasStage({ width, height, onNewElement, onCursorMove }: CanvasStageProps) {
     const [isMounted, setIsMounted] = useState(false);
     const { elements, strokeColor, strokeWidth } = useCanvasStore();
     const { handleMouseDown, handleMouseMove, handleMouseUp, currentLine, isDrawing } = useDraw({ onNewElement });
@@ -21,6 +22,20 @@ export function CanvasStage({ width, height, onNewElement }: CanvasStageProps) {
     useEffect(() => {
         setIsMounted(true);
     }, []);
+
+    // Handle mouse move for both drawing and cursor broadcast
+    const handleStageMouseMove = (e: { target: { getStage: () => { getPointerPosition: () => Point | null } } }) => {
+        const stage = e.target.getStage();
+        const pos = stage.getPointerPosition();
+
+        if (pos) {
+            // Broadcast cursor position to other users
+            onCursorMove?.(pos);
+        }
+
+        // Continue with drawing logic
+        handleMouseMove(e);
+    };
 
     if (!isMounted) {
         return (
@@ -47,7 +62,7 @@ export function CanvasStage({ width, height, onNewElement }: CanvasStageProps) {
             width={width}
             height={height}
             onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
+            onMouseMove={handleStageMouseMove}
             onMouseUp={handleMouseUp}
             onMouseLeave={handleMouseUp}
             style={{ backgroundColor: '#f8fafc', cursor: 'crosshair' }}

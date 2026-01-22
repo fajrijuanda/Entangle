@@ -7,6 +7,7 @@ import type {
   ServerToClientEvents,
   ClientToServerEvents,
   CanvasElement,
+  Point,
 } from "@/types/canvas";
 
 type TypedSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -16,7 +17,14 @@ const SOCKET_URL =
 
 export function useSocket(roomId: string) {
   const socketRef = useRef<TypedSocket | null>(null);
-  const { setElements, addUser, removeUser, setRoomId } = useCanvasStore();
+  const {
+    setElements,
+    addUser,
+    removeUser,
+    setRoomId,
+    updateUserCursor,
+    removeUserCursor,
+  } = useCanvasStore();
 
   useEffect(() => {
     // Initialize socket connection
@@ -57,6 +65,12 @@ export function useSocket(roomId: string) {
     socket.on("user-left", (userId: string) => {
       console.log("👋 User left:", userId);
       removeUser(userId);
+      removeUserCursor(userId);
+    });
+
+    // Listen for cursor movements
+    socket.on("user-cursor-move", (userId: string, position: Point) => {
+      updateUserCursor(userId, position);
     });
 
     socket.on("disconnect", () => {
@@ -67,7 +81,15 @@ export function useSocket(roomId: string) {
     return () => {
       socket.disconnect();
     };
-  }, [roomId, setElements, addUser, removeUser, setRoomId]);
+  }, [
+    roomId,
+    setElements,
+    addUser,
+    removeUser,
+    setRoomId,
+    updateUserCursor,
+    removeUserCursor,
+  ]);
 
   // Emit new drawing element
   const emitNewElement = useCallback((element: CanvasElement) => {
@@ -79,9 +101,15 @@ export function useSocket(roomId: string) {
     socketRef.current?.emit("client-draw-update", element);
   }, []);
 
+  // Emit cursor position
+  const emitCursorMove = useCallback((position: Point) => {
+    socketRef.current?.emit("client-cursor-move", position);
+  }, []);
+
   return {
     socket: socketRef.current,
     emitNewElement,
     emitUpdateElement,
+    emitCursorMove,
   };
 }
