@@ -8,16 +8,25 @@ import type { CanvasElement, Point } from "@/types/canvas";
 
 interface UseDrawProps {
   onNewElement?: (element: CanvasElement) => void;
+  onDeleteElement?: (elementId: string) => void;
 }
 
-export function useDraw({ onNewElement }: UseDrawProps = {}) {
+export function useDraw({ onNewElement, onDeleteElement }: UseDrawProps = {}) {
   const [isDrawing, setIsDrawing] = useState(false);
   const [startPos, setStartPos] = useState<Point | null>(null);
+  const [currentPos, setCurrentPos] = useState<Point | null>(null);
   const [currentLine, setCurrentLine] = useState<Point[]>([]);
   const lineIdRef = useRef<string | null>(null);
 
-  const { currentTool, strokeColor, fillColor, strokeWidth, addElement } =
-    useCanvasStore();
+  const {
+    currentTool,
+    strokeColor,
+    fillColor,
+    strokeWidth,
+    addElement,
+    elements,
+    setElements,
+  } = useCanvasStore();
 
   const handleMouseDown = useCallback(
     (e: KonvaEventObject<MouseEvent>) => {
@@ -28,28 +37,44 @@ export function useDraw({ onNewElement }: UseDrawProps = {}) {
 
       setIsDrawing(true);
       setStartPos(pos);
+      setCurrentPos(pos);
 
       // For pen tool, start collecting points
       if (currentTool === "pen") {
         lineIdRef.current = uuidv4();
         setCurrentLine([pos]);
       }
+
+      // For eraser tool, check if clicking on an element
+      if (currentTool === "eraser") {
+        const clickedShape = e.target;
+        const shapeId = clickedShape.id();
+        if (shapeId) {
+          // Remove the element
+          const newElements = elements.filter((el) => el.id !== shapeId);
+          setElements(newElements);
+          onDeleteElement?.(shapeId);
+        }
+      }
     },
-    [currentTool],
+    [currentTool, elements, setElements, onDeleteElement],
   );
 
   const handleMouseMove = useCallback(
     (e: KonvaEventObject<MouseEvent>) => {
-      if (!isDrawing) return;
-
       const stage = e.target.getStage();
       const pos = stage?.getPointerPosition();
 
       if (!pos) return;
 
-      // For pen tool, add points to current line
-      if (currentTool === "pen") {
-        setCurrentLine((prevLine) => [...prevLine, pos]);
+      // Always update current position for preview
+      if (isDrawing) {
+        setCurrentPos(pos);
+
+        // For pen tool, add points to current line
+        if (currentTool === "pen") {
+          setCurrentLine((prevLine) => [...prevLine, pos]);
+        }
       }
     },
     [isDrawing, currentTool],
@@ -62,9 +87,10 @@ export function useDraw({ onNewElement }: UseDrawProps = {}) {
       const stage = e.target.getStage();
       const pos = stage?.getPointerPosition();
 
-      if (!pos) {
+      if (!pos || !startPos) {
         setIsDrawing(false);
         setStartPos(null);
+        setCurrentPos(null);
         setCurrentLine([]);
         return;
       }
@@ -80,36 +106,56 @@ export function useDraw({ onNewElement }: UseDrawProps = {}) {
           stroke: strokeColor,
           strokeWidth,
         };
-      } else if (currentTool === "rectangle" && startPos) {
+      } else if (currentTool === "rectangle") {
         const width = pos.x - startPos.x;
         const height = pos.y - startPos.y;
 
-        newElement = {
-          id: uuidv4(),
-          type: "rectangle",
-          x: width < 0 ? pos.x : startPos.x,
-          y: height < 0 ? pos.y : startPos.y,
-          width: Math.abs(width),
-          height: Math.abs(height),
-          fill: fillColor,
-          stroke: strokeColor,
-          strokeWidth,
-        };
-      } else if (currentTool === "circle" && startPos) {
-        const radiusX = Math.abs(pos.x - startPos.x) / 2;
-        const radiusY = Math.abs(pos.y - startPos.y) / 2;
+        // Only create if there's a visible size
+        if (Math.abs(width) > 5 && Math.abs(height) > 5) {
+          newElement = {
+            id: uuidv4(),
+            type: "rectangle",
+            x: width < 0 ? pos.x : startPos.x,
+            y: height < 0 ? pos.y : startPos.y,
+            width: Math.abs(width),
+            height: Math.abs(height),
+            fill: fillColor,
+            stroke: strokeColor,
+            strokeWidth,
+          };
+        }
+      } else if (currentTool === "circle") {
+        const width = Math.abs(pos.x - startPos.x);
+        const height = Math.abs(pos.y - startPos.y);
 
-        newElement = {
-          id: uuidv4(),
-          type: "circle",
-          x: Math.min(startPos.x, pos.x) + radiusX,
-          y: Math.min(startPos.y, pos.y) + radiusY,
-          width: radiusX * 2,
-          height: radiusY * 2,
-          fill: fillColor,
-          stroke: strokeColor,
-          strokeWidth,
-        };
+        // Only create if there's a visible size
+        if (width > 5 && height > 5) {
+          newElement = {
+            id: uuidv4(),
+            type: "circle",
+            x: Math.min(startPos.x, pos.x) + width / 2,
+            y: Math.min(startPos.y, pos.y) + height / 2,
+            width: width,
+            height: height,
+            fill: fillColor,
+            stroke: strokeColor,
+            strokeWidth,
+          };
+        }
+      } else if (currentTool === "text") {
+        // Create text element at click position
+        const text = prompt("Enter text:");
+        if (text) {
+          newElement = {
+            id: uuidv4(),
+            type: "text",
+            x: startPos.x,
+            y: startPos.y,
+            text: text,
+            fill: strokeColor,
+            strokeWidth,
+          };
+        }
       }
 
       if (newElement) {
@@ -121,6 +167,7 @@ export function useDraw({ onNewElement }: UseDrawProps = {}) {
 
       setIsDrawing(false);
       setStartPos(null);
+      setCurrentPos(null);
       setCurrentLine([]);
       lineIdRef.current = null;
     },
@@ -137,10 +184,43 @@ export function useDraw({ onNewElement }: UseDrawProps = {}) {
     ],
   );
 
+  // Calculate preview shape dimensions
+  const getPreviewShape = useCallback(() => {
+    if (!isDrawing || !startPos || !currentPos) return null;
+
+    if (currentTool === "rectangle") {
+      const width = currentPos.x - startPos.x;
+      const height = currentPos.y - startPos.y;
+      return {
+        type: "rectangle" as const,
+        x: width < 0 ? currentPos.x : startPos.x,
+        y: height < 0 ? currentPos.y : startPos.y,
+        width: Math.abs(width),
+        height: Math.abs(height),
+      };
+    }
+
+    if (currentTool === "circle") {
+      const width = Math.abs(currentPos.x - startPos.x);
+      const height = Math.abs(currentPos.y - startPos.y);
+      return {
+        type: "circle" as const,
+        x: Math.min(startPos.x, currentPos.x) + width / 2,
+        y: Math.min(startPos.y, currentPos.y) + height / 2,
+        width: width,
+        height: height,
+      };
+    }
+
+    return null;
+  }, [isDrawing, startPos, currentPos, currentTool]);
+
   return {
     isDrawing,
     startPos,
+    currentPos,
     currentLine,
+    previewShape: getPreviewShape(),
     handleMouseDown,
     handleMouseMove,
     handleMouseUp,
