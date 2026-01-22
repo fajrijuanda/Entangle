@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { useCanvasStore } from "@/store/useCanvasStore";
 import type { CanvasElement, Point } from "@/types/canvas";
@@ -9,17 +9,21 @@ interface UseDrawProps {
   onNewElement?: (element: CanvasElement) => void;
 }
 
+interface StageEvent {
+  target: { getStage: () => { getPointerPosition: () => Point | null } };
+}
+
 export function useDraw({ onNewElement }: UseDrawProps = {}) {
   const [isDrawing, setIsDrawing] = useState(false);
   const [startPos, setStartPos] = useState<Point | null>(null);
+  const [currentLine, setCurrentLine] = useState<Point[]>([]);
+  const lineIdRef = useRef<string | null>(null);
 
   const { currentTool, strokeColor, fillColor, strokeWidth, addElement } =
     useCanvasStore();
 
   const handleMouseDown = useCallback(
-    (e: {
-      target: { getStage: () => { getPointerPosition: () => Point | null } };
-    }) => {
+    (e: StageEvent) => {
       const stage = e.target.getStage();
       const pos = stage.getPointerPosition();
 
@@ -27,25 +31,59 @@ export function useDraw({ onNewElement }: UseDrawProps = {}) {
 
       setIsDrawing(true);
       setStartPos(pos);
+
+      // For pen tool, start collecting points
+      if (currentTool === "pen") {
+        lineIdRef.current = uuidv4();
+        setCurrentLine([pos]);
+      }
     },
-    [],
+    [currentTool],
   );
 
-  const handleMouseUp = useCallback(
-    (e: {
-      target: { getStage: () => { getPointerPosition: () => Point | null } };
-    }) => {
-      if (!isDrawing || !startPos) return;
+  const handleMouseMove = useCallback(
+    (e: StageEvent) => {
+      if (!isDrawing) return;
 
       const stage = e.target.getStage();
       const pos = stage.getPointerPosition();
 
       if (!pos) return;
 
-      // Create new element based on current tool
+      // For pen tool, add points to current line
+      if (currentTool === "pen") {
+        setCurrentLine((prevLine) => [...prevLine, pos]);
+      }
+    },
+    [isDrawing, currentTool],
+  );
+
+  const handleMouseUp = useCallback(
+    (e: StageEvent) => {
+      if (!isDrawing) return;
+
+      const stage = e.target.getStage();
+      const pos = stage.getPointerPosition();
+
+      if (!pos) {
+        setIsDrawing(false);
+        setStartPos(null);
+        setCurrentLine([]);
+        return;
+      }
+
       let newElement: CanvasElement | null = null;
 
-      if (currentTool === "rectangle") {
+      if (currentTool === "pen" && currentLine.length > 1) {
+        // Create freehand line element
+        newElement = {
+          id: lineIdRef.current || uuidv4(),
+          type: "pen",
+          points: currentLine,
+          stroke: strokeColor,
+          strokeWidth,
+        };
+      } else if (currentTool === "rectangle" && startPos) {
         const width = pos.x - startPos.x;
         const height = pos.y - startPos.y;
 
@@ -60,7 +98,7 @@ export function useDraw({ onNewElement }: UseDrawProps = {}) {
           stroke: strokeColor,
           strokeWidth,
         };
-      } else if (currentTool === "circle") {
+      } else if (currentTool === "circle" && startPos) {
         const radiusX = Math.abs(pos.x - startPos.x) / 2;
         const radiusY = Math.abs(pos.y - startPos.y) / 2;
 
@@ -80,17 +118,19 @@ export function useDraw({ onNewElement }: UseDrawProps = {}) {
       if (newElement) {
         // Optimistic update: add to local state immediately
         addElement(newElement);
-
         // Emit to server
         onNewElement?.(newElement);
       }
 
       setIsDrawing(false);
       setStartPos(null);
+      setCurrentLine([]);
+      lineIdRef.current = null;
     },
     [
       isDrawing,
       startPos,
+      currentLine,
       currentTool,
       strokeColor,
       fillColor,
@@ -103,7 +143,9 @@ export function useDraw({ onNewElement }: UseDrawProps = {}) {
   return {
     isDrawing,
     startPos,
+    currentLine,
     handleMouseDown,
+    handleMouseMove,
     handleMouseUp,
   };
 }

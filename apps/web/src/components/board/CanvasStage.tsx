@@ -1,8 +1,7 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { Stage, Layer, Rect, Circle, Line } from 'react-konva';
-import type Konva from 'konva';
 import { useCanvasStore } from '@/store/useCanvasStore';
 import { useDraw } from '@/hooks/useDraw';
 import type { CanvasElement } from '@/types/canvas';
@@ -15,8 +14,8 @@ interface CanvasStageProps {
 
 export function CanvasStage({ width, height, onNewElement }: CanvasStageProps) {
     const [isMounted, setIsMounted] = useState(false);
-    const { elements } = useCanvasStore();
-    const { handleMouseDown, handleMouseUp } = useDraw({ onNewElement });
+    const { elements, strokeColor, strokeWidth } = useCanvasStore();
+    const { handleMouseDown, handleMouseMove, handleMouseUp, currentLine, isDrawing } = useDraw({ onNewElement });
 
     // Ensure we only render on client
     useEffect(() => {
@@ -40,16 +39,21 @@ export function CanvasStage({ width, height, onNewElement }: CanvasStageProps) {
         );
     }
 
+    // Flatten current line points for Konva
+    const currentLineFlat = currentLine.flatMap(p => [p.x, p.y]);
+
     return (
         <Stage
             width={width}
             height={height}
             onMouseDown={handleMouseDown}
+            onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUp}
-            style={{ backgroundColor: '#f8fafc' }}
+            onMouseLeave={handleMouseUp}
+            style={{ backgroundColor: '#f8fafc', cursor: 'crosshair' }}
         >
             <Layer>
-                {/* Render all elements */}
+                {/* Render all saved elements */}
                 {elements.map((element) => {
                     if (element.type === 'rectangle') {
                         return (
@@ -107,6 +111,19 @@ export function CanvasStage({ width, height, onNewElement }: CanvasStageProps) {
 
                     return null;
                 })}
+
+                {/* Render current line being drawn (live feedback) */}
+                {isDrawing && currentLineFlat.length >= 4 && (
+                    <Line
+                        points={currentLineFlat}
+                        stroke={strokeColor}
+                        strokeWidth={strokeWidth}
+                        tension={0.5}
+                        lineCap="round"
+                        lineJoin="round"
+                        opacity={0.8}
+                    />
+                )}
             </Layer>
         </Stage>
     );
